@@ -86,7 +86,7 @@ def check_inputs(config):
 
 def gpu_free_mb(device):
     result=subprocess.run(['nvidia-smi',f'--id={device}','--query-gpu=memory.free',
-        '--format=csv,noheader,nounits'],capture_output=True,text=True,check=True,timeout=15)
+        '--format=csv,noheader,nounits'],capture_output=True,text=True,encoding='utf-8',errors='replace',check=True,timeout=15)
     return int(result.stdout.strip())
 
 

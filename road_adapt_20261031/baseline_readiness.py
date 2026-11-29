@@ -330,13 +330,13 @@ def _query_gpu(device):
         return {"available":False,"reason":"nvidia-smi not found","cuda_context_initialized":False}
     try:
         result=subprocess.run([executable,"--query-gpu=index,name,driver_version,memory.total,memory.free",
-            "--format=csv,noheader,nounits"],capture_output=True,text=True,timeout=20)
+            "--format=csv,noheader,nounits"],capture_output=True,text=True,encoding="utf-8",errors="replace",timeout=20)
         _require(result.returncode==0,"nvidia-smi query failed")
         rows=list(csv.reader(result.stdout.splitlines()))
         matches=[r for r in rows if len(r)==5 and r[0].strip()==str(device)]
         _require(len(matches)==1,"Configured GPU not found in nvidia-smi")
         row=matches[0]
-        result=subprocess.run([executable],capture_output=True,text=True,timeout=20)
+        result=subprocess.run([executable],capture_output=True,text=True,encoding="utf-8",errors="replace",timeout=20)
         match=re.search(r"CUDA Version:\s*([0-9.]+)",result.stdout)
         return {"available":True,"index":int(row[0]),"name":row[1].strip(),"driver_version":row[2].strip(),
             "total_mb":int(row[3].strip()),"free_mb":int(row[4].strip()),
