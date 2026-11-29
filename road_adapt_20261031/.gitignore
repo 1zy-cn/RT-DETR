@@ -192,5 +192,7 @@ secrets.*
 /configs/chapter4/provenance.json
 /configs/chapter4/dataset.yaml
 /configs/chapter4/test_*.yaml
+/configs/chapter4/baseline_local.yaml
+/configs/chapter4/baseline_clear_reference.local.json
 # Keep the original test source in version control
 !tests/

@@ -1,0 +1,26 @@
+# Copy to baseline_local.yaml and use verified absolute paths on the target machine.
+version: 1
+profile: baseline_fixed_v1
+configuration: baseline
+python: /absolute/path/to/rtdetr/python
+data: /absolute/path/to/weather-online-v2-dev/dataset.yaml
+manifest: /absolute/path/to/weather-online-v2-dev/manifest.jsonl
+train_list: /absolute/path/to/weather-online-v2-dev/train_sources.txt
+weights: /absolute/path/to/approved-original-B0/weights/best.pt
+clear_reference: /absolute/path/to/measured-B0-reference.json
+test_root: /absolute/path/to/weather-online-v2-test-r1
+output: /absolute/path/to/a-new-baseline-seed1-run
+log: /absolute/path/to/logs/baseline-seed1.log
+lock_file: /absolute/path/to/logs/baseline-online.lock
+protocol_file: ../../docs/experiments/baseline_fixed_v1_20261126.md
+seed: 1
+schedule_seed: 20261126
+batch: 8
+workers: 0
+device: '0'
+imgsz: 640
+updates: 6000
+lr: 0.00001
+lrf: 0.1
+eval_updates: [750, 1500, 2250, 3000, 4500, 6000]
+minimum_free_gpu_mb: 4600

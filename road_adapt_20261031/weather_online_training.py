@@ -177,11 +177,14 @@ def preserve_training_state(*models):
 
 class WeatherSelection:
     """Predeclared weather objective constrained by unchanged clear-AP retention."""
-    def __init__(self,initial,clear_delta=.005,min_gain=.005,max_regression=.005):
+    def __init__(self,initial,clear_delta=.005,min_gain=.005,max_regression=.005,clear_reference=None):
         self.initial=deepcopy(initial)
         self.clear_delta=float(clear_delta);self.min_gain=float(min_gain);self.max_regression=float(max_regression)
         if min(self.clear_delta,self.min_gain,self.max_regression)<0:raise ValueError('Invalid selection margins')
         clear,weather=self.scores(initial)
+        self.clear_reference=clear if clear_reference is None else float(clear_reference)
+        if not math.isfinite(self.clear_reference) or not 0<=self.clear_reference<=1:
+            raise ValueError('Invalid shared clear reference')
         self.best=dict(step=0,clear=clear,weather=weather,result=deepcopy(initial))
         self.maximum_weather=weather
 
@@ -195,7 +198,7 @@ class WeatherSelection:
 
     def observe(self,step,result):
         if type(step) is not int or step<1:raise ValueError('Only trained checkpoints can be selected')
-        clear,weather=self.scores(result);start_clear,_=self.scores(self.initial)
+        clear,weather=self.scores(result);start_clear=self.clear_reference
         self.maximum_weather=max(self.maximum_weather,weather)
         eligible=clear>=start_clear-self.clear_delta-1e-12
         selected=eligible and weather>self.best['weather']
@@ -204,7 +207,7 @@ class WeatherSelection:
                     minimum_clear=start_clear-self.clear_delta)
 
     def assess(self,latest):
-        clear,weather=self.scores(latest);start_clear,start_weather=self.scores(self.initial)
+        clear,weather=self.scores(latest);_,start_weather=self.scores(self.initial);start_clear=self.clear_reference
         trained_best=self.best['step']>0
         gain=weather-start_weather
         regression=max(self.maximum_weather,weather)-weather
@@ -218,11 +221,12 @@ class WeatherSelection:
 
     def state_dict(self):
         return dict(initial=deepcopy(self.initial),clear_delta=self.clear_delta,min_gain=self.min_gain,
-                    max_regression=self.max_regression,best=deepcopy(self.best),maximum_weather=self.maximum_weather)
+                    max_regression=self.max_regression,best=deepcopy(self.best),maximum_weather=self.maximum_weather,
+                    clear_reference=self.clear_reference)
 
     @classmethod
     def from_state_dict(cls,state):
-        instance=cls(state['initial'],state['clear_delta'],state['min_gain'],state['max_regression'])
+        instance=cls(state['initial'],state['clear_delta'],state['min_gain'],state['max_regression'],state.get('clear_reference'))
         instance.best=deepcopy(state['best'])
         instance.maximum_weather=float(state['maximum_weather'])
         return instance
@@ -439,6 +443,9 @@ def make_parser():
     parser.add_argument('--resume',type=Path);parser.add_argument('--stop-at',type=int)
     parser.add_argument('--smoke-updates',type=int,default=0)
     parser.add_argument('--protocol-file',type=Path)
+    parser.add_argument('--execution-profile',choices=('engineering_v1','baseline_fixed_v1'),default='engineering_v1')
+    parser.add_argument('--clear-reference',type=Path)
+    parser.add_argument('--launch-config',type=Path)
     return parser
 
 
@@ -456,12 +463,22 @@ def _protocol_from_args(args):
         raise ValueError('Evaluation points must fit the unchanged LR horizon and include its end')
     if not args.smoke_updates and not {3000,4500,6000}.issubset(evaluations):
         raise ValueError('Main evaluation schedule must include every predeclared quality gate: 3000/4500/6000')
+    fixed=args.execution_profile=='baseline_fixed_v1'
+    if fixed:
+        if (args.updates!=6000 or evaluations!=[750,1500,2250,3000,4500,6000] or args.batch!=8
+                or args.lr!=1e-5 or args.lrf!=.1 or args.schedule_seed!=20261126 or args.smoke_updates):
+            raise ValueError('baseline_fixed_v1 requires the unchanged qualified 6000-update batch8 recipe and evaluation schedule')
+        if args.clear_reference is None:raise ValueError('baseline_fixed_v1 requires --clear-reference')
+    elif args.clear_reference is not None:raise ValueError('--clear-reference is only used by baseline_fixed_v1')
     return dict(version=1,mode='mechanism_smoke' if args.smoke_updates else 'online_weather_main',
+        execution_profile=args.execution_profile,clear_reference=str(args.clear_reference.resolve()) if args.clear_reference else None,
+        launch_config=str(args.launch_config.resolve()) if args.launch_config else None,
         **{key:str(getattr(args,key).resolve()) for key in ('data','manifest','train_list','output','weights')},
         renderer_version=RENDERER_VERSION,batch=args.batch,updates=args.updates,eval_updates=evaluations,
         lr=args.lr,lrf=args.lrf,seed=args.seed,schedule_seed=args.schedule_seed,device=args.device,warmup_updates=64,amp=True,initial_amp_scale=64.,
         weight_decay=1e-4,gradient_clip=.1,clear_delta=.005,min_weather_gain=.005,max_weather_drawdown=.005,
-        gate_updates=sorted(set([3000,4500,args.updates])),attempt_cap=6600,max_batch_attempts=8,max_skips=600,max_wall_seconds=7200,
+        gate_updates=[] if fixed else sorted(set([3000,4500,args.updates])),attempt_cap=6600,max_batch_attempts=8,max_skips=600,
+        max_wall_seconds=10800 if fixed else 7200,
         smoke_updates=args.smoke_updates,protocol_file=str(args.protocol_file.resolve()) if args.protocol_file else None,
         render_resolution='original source geometry before one native square resize to640',test_used=False)
 
@@ -470,6 +487,12 @@ def _freeze_inputs(protocol):
     import yaml
     root=Path(__file__).resolve().parent
     paths=[Path(protocol[key]) for key in ('data','manifest','train_list','weights')]
+    if protocol.get('clear_reference'):paths.append(Path(protocol['clear_reference']))
+    if protocol.get('launch_config'):paths.append(Path(protocol['launch_config']))
+    if protocol.get('execution_profile')=='baseline_fixed_v1':
+        paths.extend(root/name for name in ('baseline_launch.py','baseline_readiness.py','train.py','Start-Baseline.ps1'))
+        reference=protocol.get('common_ref') or load_clear_reference(protocol)
+        paths.append(Path(reference['source_run_state']))
     data_path=Path(protocol['data']).resolve()
     data=yaml.safe_load(data_path.read_text(encoding='utf-8'))
     base=Path(data.get('path',data_path.parent))
@@ -505,6 +528,65 @@ def _verify_frozen(frozen):
         if not Path(filename).is_file() or file_sha256(filename)!=expected:raise ValueError('Frozen input/code changed: '+filename)
 
 
+def load_clear_reference(protocol):
+    """Bind a prior measured B0 reference to this exact development evaluation."""
+    import yaml
+    path=Path(protocol['clear_reference']).resolve()
+    value=json.loads(path.read_text(encoding='utf-8'))
+    data_path=Path(protocol['data']).resolve()
+    data=yaml.safe_load(data_path.read_text(encoding='utf-8'))
+    base=Path(data.get('path',data_path.parent))
+    if not base.is_absolute():base=data_path.parent/base
+    val=Path(data['val']);val=val if val.is_absolute() else base/val
+    expected=dict(version=1,source_weights_sha256=file_sha256(protocol['weights']),
+        renderer_version=protocol['renderer_version'],manifest_sha256=file_sha256(protocol['manifest']),
+        val_list_sha256=file_sha256(val))
+    if any(value.get(key)!=wanted for key,wanted in expected.items()):
+        raise ValueError('Shared clear reference identity differs from B0/renderer/manifest/validation list')
+    reference=value.get('reference',{})
+    try:
+        if reference['images']!=4000 or reference['groups']['clear']['images']!=1000 or reference['groups']['degraded']['images']!=3000:
+            raise ValueError('Shared clear reference must use the exact valid4000 group sizes')
+        WeatherSelection.scores(reference)
+        if not reference['metrics'] or not all(math.isfinite(float(item)) for item in reference['metrics'].values()):
+            raise ValueError('Shared reference metrics must be finite')
+        source_hash=value['source_run_state_sha256']
+        if not isinstance(source_hash,str) or len(source_hash)!=64 or any(c not in '0123456789abcdef' for c in source_hash):
+            raise ValueError('Shared reference requires a source run-state SHA256')
+        source_path=Path(value['source_run_state'])
+        if not source_path.is_absolute() or file_sha256(source_path)!=source_hash:
+            raise ValueError('Shared clear reference source run-state path/SHA differs')
+        state=json.loads(source_path.read_text(encoding='utf-8'))
+        first=state.get('history',[{}])[0]
+        if first.get('step')!=0 or any(first.get(key)!=reference.get(key) for key in ('metrics','groups','images')):
+            raise ValueError('Shared clear reference differs from measured source U0')
+    except (KeyError,TypeError) as exc:raise ValueError('Invalid measured shared clear reference schema') from exc
+    return dict(path=str(path),sha256=file_sha256(path),**value)
+
+
+def _validate_resume_status(saved):
+    protocol=saved['protocol']
+    fixed=protocol.get('execution_profile','engineering_v1')=='baseline_fixed_v1'
+    allowed={'running','paused_stop_at','paused_user_interrupt'} if fixed else {'paused_stop_at'}
+    if saved.get('status') not in allowed or protocol['mode']!='online_weather_main':
+        raise ValueError('Cannot resume completed, failed, smoke, unsafe or hard-budget states')
+    if fixed:
+        if (protocol['updates']!=6000 or protocol['gate_updates'] or protocol['batch']!=8
+                or protocol['eval_updates']!=[750,1500,2250,3000,4500,6000]
+                or protocol['max_wall_seconds']!=10800):raise ValueError('Cannot resume a changed fixed baseline budget/profile')
+        counts=RunCounters();counts.load_state_dict(saved['counters'])
+        stream=EpochBatchStream(6000,8,protocol['seed']);stream.load_state_dict(saved['stream'])
+        if (counts.successes!=stream.epoch*750+stream.batch_position or saved['ema_updates']!=counts.successes
+                or counts.successes>6000):raise ValueError('Cannot resume an incoherent or over-budget update cursor')
+        if saved['status']=='running' and (not saved['history'] or saved['history'][-1]['step']!=counts.successes
+                or counts.successes not in [0,*protocol['eval_updates']]):
+            raise ValueError('Running resume requires a complete saved evaluation boundary')
+        for name in ('model','ema'):
+            model=saved[name]
+            if model.nc!=7 or model.yaml.get('weather_hfc')!=dict(haar=False,freq=False,consistency=False):
+                raise ValueError('Fixed baseline resume cannot change model factors or classes')
+
+
 def run_online(args):
     """Root invokes this only after CPU, data/ROI and GPU-smoke approval."""
     import gc,shutil,time
@@ -517,8 +599,7 @@ def run_online(args):
     saved=None
     if args.resume:
         saved=torch.load(args.resume,map_location='cpu',weights_only=False)
-        if saved.get('status')!='paused_stop_at' or saved['protocol']['mode']!='online_weather_main':
-            raise ValueError('Only explicit operational pauses of this main run can resume')
+        _validate_resume_status(saved)
         protocol=saved['protocol'];output=Path(protocol['output'])
         if not args.resume.resolve().is_relative_to(output.resolve()):raise ValueError('Checkpoint is outside its output directory')
         _verify_frozen(saved['frozen'])
@@ -529,11 +610,19 @@ def run_online(args):
         if output.exists():raise FileExistsError('Output already exists; choose a fresh path or explicit --resume')
     stop_at=args.stop_at or protocol['updates']
     previous=saved['counters']['successes'] if saved else 0
-    if not previous<stop_at<=protocol['updates']:raise ValueError('stop-at must advance within the fixed LR horizon')
+    finalizing=(saved is not None and protocol.get('execution_profile')=='baseline_fixed_v1'
+                and previous==stop_at==protocol['updates'])
+    if not (previous<stop_at<=protocol['updates'] or finalizing):
+        raise ValueError('stop-at must advance within the fixed LR horizon')
     if protocol['mode']=='online_weather_main' and stop_at not in protocol['eval_updates']:
         raise ValueError('Main stop-at must be a frozen evaluation boundary')
     validate_prepared_inputs(protocol['manifest'])
     if file_sha256(protocol['weights'])!=APPROVED_B0_SHA256:raise ValueError('Initialization must be the approved original B0, never weather-best')
+    fixed=protocol.get('execution_profile','engineering_v1')=='baseline_fixed_v1'
+    common_ref=load_clear_reference(protocol) if fixed else None
+    if saved and fixed and protocol.get('common_ref')!=common_ref:
+        raise ValueError('Cannot resume with a changed shared clear reference identity')
+    if fixed:protocol['common_ref']=common_ref
     frozen=saved['frozen'] if saved else _freeze_inputs(protocol)
     config=yaml.safe_load(Path(protocol['data']).read_text(encoding='utf-8'))
     if 'test' in config:raise ValueError('This development data YAML must have no test entry')
@@ -563,6 +652,10 @@ def run_online(args):
     history=[];progress=[];selection=None;elapsed_before=0.
     if saved:
         selection=restore_checkpoint(saved,model,ema,optimizer,scaler,stream,counters)
+        if fixed and counters.successes==0 and not saved['history']:selection=None
+        if fixed and ((selection is None and (counters.successes or saved['history']))
+                or (selection is not None and selection.clear_reference!=WeatherSelection.scores(common_ref['reference'])[0])):
+            raise ValueError('Cannot resume with a changed selector clear reference')
         history=saved['history'];elapsed_before=saved['elapsed_wall_seconds'];del saved;gc.collect()
     else:output.mkdir(parents=True)
     started=time.monotonic()
@@ -578,18 +671,42 @@ def run_online(args):
         target=path or output/'last.pt';atomic_checkpoint(target,value)
         if target!=output/'last.pt':atomic_checkpoint(output/'last.pt',value)
         return target
+    def publish_best(path):
+        temporary=output/'best.pt.tmp';shutil.copyfile(path,temporary);temporary.replace(output/'best.pt')
+    def recover_selected_best():
+        # A pause can commit selection/history before the selected file is copied.
+        # Replay publication from a full matching validation checkpoint on resume.
+        if selection is None:return
+        step=selection.best['step'];path=output/'checkpoints'/f'step_{step:06}.pt'
+        if not path.is_file():
+            if step!=counters.successes or not history or history[-1]['step']!=step:
+                raise ValueError('Selected best validation checkpoint is missing')
+            checkpoint('running',path)
+        candidate=torch.load(path,map_location='cpu',weights_only=False)
+        entry=candidate.get('history',[])[-1] if candidate.get('history') else {}
+        measured=selection.best['result']
+        valid=(candidate.get('protocol')==protocol and candidate.get('frozen')==frozen
+            and candidate.get('counters',{}).get('successes')==step
+            and entry.get('step')==step and candidate.get('selection',{}).get('best',{}).get('step')==step
+            and all(entry.get(key)==measured.get(key) for key in ('metrics','groups','images')))
+        del candidate;gc.collect()
+        if not valid:raise ValueError('Selected best checkpoint identity/history differs')
+        publish_best(path)
     def evaluate():
         nonlocal selection
         measured=validation.evaluate(ema.ema)
         entry=dict(step=counters.successes,epoch=stream.epoch,batch_position=stream.batch_position,**measured)
         if selection is None:
-            selection=WeatherSelection(measured,protocol['clear_delta'],protocol['min_weather_gain'],protocol['max_weather_drawdown'])
+            clear_anchor=WeatherSelection.scores(common_ref['reference'])[0] if fixed else None
+            if fixed and abs(WeatherSelection.scores(measured)[0]-clear_anchor)>.0005+1e-12:
+                raise ValueError('Actual B0 initial clear drift exceeds the shared reference tolerance')
+            selection=WeatherSelection(measured,protocol['clear_delta'],protocol['min_weather_gain'],protocol['max_weather_drawdown'],clear_anchor)
             decision=dict(eligible=True,selected=True,reference_only=True)
         else:decision=selection.observe(counters.successes,measured)
         entry['selection']=decision;history.append(entry)
         path=checkpoint('running',output/'checkpoints'/f'step_{counters.successes:06}.pt')
         if decision['selected']:
-            temporary=output/'best.pt.tmp';shutil.copyfile(path,temporary);temporary.replace(output/'best.pt')
+            publish_best(path)
         record_status('running')
         print('ONLINE_VALIDATION '+json.dumps(entry,ensure_ascii=False,allow_nan=False),flush=True)
         return measured
@@ -598,7 +715,10 @@ def run_online(args):
     status='running'
     with prevent_sleep():
         try:
+            if args.resume and fixed:recover_selected_best()
             if not history and not smoke:evaluate()
+            elif (fixed and counters.successes in protocol['eval_updates']
+                    and history[-1]['step']!=counters.successes):evaluate()
             if smoke and not history:checkpoint('smoke_running')
             while counters.successes<limit:
                 if elapsed()>=protocol['max_wall_seconds']:
@@ -634,12 +754,26 @@ def run_online(args):
             checkpoint(status);record_status(status)
         except BaseException as exc:
             report['error']=dict(type=type(exc).__name__,message=str(exc))
+            status='paused_user_interrupt' if fixed and isinstance(exc,KeyboardInterrupt) else 'failed'
             try:
                 if isinstance(exc,UnsafeUpdateError):raise exc
-                checkpoint('failed')
+                checkpoint(status)
             except UnsafeUpdateError:
+                status='failed'
                 report['previous_safe_checkpoint_preserved']=True
-            record_status('failed');raise
+            record_status(status);raise
+        finally:
+            import sys
+            pending_exception=sys.exc_info()[0] is not None
+            try:
+                _verify_frozen(frozen)
+            except Exception as exc:
+                report['integrity']=dict(passed=False,files=len(frozen),error_type=type(exc).__name__,message=str(exc))
+                status='integrity_failed';record_status(status)
+                if not pending_exception:raise
+            else:
+                report['integrity']=dict(passed=True,files=len(frozen))
+                record_status(status)
     if not smoke and history:
         report['assessment']=selection.assess(history[-1]);record_status(status)
     print('ONLINE_RUN_FINISHED '+json.dumps(dict(status=status,counters=counters.state_dict(),
