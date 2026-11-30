@@ -76,15 +76,17 @@ class Profile(contextlib.ContextDecorator):
         ```
     """
 
-    def __init__(self, t=0.0):
+    def __init__(self, t=0.0, device=None):
         """
         Initialize the Profile class.
 
         Args:
             t (float): Initial time. Defaults to 0.0.
+            device (torch.device | str | None): Explicit timing device. CPU timing never starts CUDA.
         """
         self.t = t
-        self.cuda = torch.cuda.is_available()
+        self.device = torch.device(device) if device is not None else None
+        self.cuda = self.device.type == 'cuda' if self.device is not None else torch.cuda.is_initialized()
 
     def __enter__(self):
         """Start timing."""
@@ -103,7 +105,7 @@ class Profile(contextlib.ContextDecorator):
     def time(self):
         """Get current time."""
         if self.cuda:
-            torch.cuda.synchronize()
+            torch.cuda.synchronize(self.device)
         return time.time()
 
 

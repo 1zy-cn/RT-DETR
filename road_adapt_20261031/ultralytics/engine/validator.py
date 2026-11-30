@@ -153,7 +153,7 @@ class BaseValidator:
             model.warmup(imgsz=(1 if pt else self.args.batch, 3, imgsz, imgsz))  # warmup
 
         self.run_callbacks('on_val_start')
-        dt = Profile(), Profile(), Profile(), Profile()
+        dt = tuple(Profile(device=self.device) for _ in range(4))
         bar = TQDM(self.dataloader, desc=self.get_desc(), total=len(self.dataloader))
         self.init_metrics(de_parallel(model))
         self.jdict = []  # empty before each val

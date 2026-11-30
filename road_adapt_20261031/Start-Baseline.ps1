@@ -1,7 +1,9 @@
-param([switch]$Check, [string]$Resume)
+param([switch]$Check, [string]$Resume,
+      [string]$Config = (Join-Path $PSScriptRoot 'configs\chapter4\baseline_formal.local.yaml'),
+      [string]$Python = 'D:\Users\86186\Miniconda3\envs\rtdetr\python.exe')
 $ErrorActionPreference = 'Stop'
-$baselinePython = 'D:\Users\86186\Miniconda3\envs\rtdetr\python.exe'
-$baselineArguments = @('-u', (Join-Path $PSScriptRoot 'baseline_launch.py'))
+$baselinePython = $Python
+$baselineArguments = @('-u', (Join-Path $PSScriptRoot 'train_chapter4.py'), '--config', $Config)
 if ($Check) { $baselineArguments += '--check' }
 if ($Resume) { $baselineArguments += @('--resume', $Resume) }
 Push-Location -LiteralPath $PSScriptRoot

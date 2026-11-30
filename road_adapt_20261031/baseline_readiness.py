@@ -345,11 +345,11 @@ def _query_gpu(device):
         return {"available":False,"reason":str(error),"cuda_context_initialized":False}
 
 
-def _check_baseline_inputs(config:dict,code_root:Path,full_hash=True):
+def _check_baseline_inputs(config:dict,code_root:Path,full_hash=True,check_recipe=True):
     """Read-only strict identity check. Low current GPU memory is NOT a bad config."""
     started=time.monotonic()
     _require(isinstance(config,dict),"Config must be a flat object")
-    for key,expected in FIXED.items():
+    for key,expected in (FIXED.items() if check_recipe else ()):
         value=config.get(key)
         if isinstance(expected,int):
             valid=type(value) is int and value==expected
@@ -446,7 +446,7 @@ def _check_baseline_inputs(config:dict,code_root:Path,full_hash=True):
     scan.unchanged()
     return {"configured_ready":True,"launch_now_ready":launch,
         "launch_blockers":[] if launch else ["GPU unavailable or current free memory below4600MB; recheck at manual start"],
-        "profile":config["profile"],"full_hash":bool(full_hash),"gpu":gpu,"environment":environment,
+        "profile":config["profile"],"recipe_checked":check_recipe,"full_hash":bool(full_hash),"gpu":gpu,"environment":environment,
         "renderer_version":version,"weights_sha256":APPROVED_B0_SHA256,
         "development":{"train_sources":ntrain,"valid_sources":nvalid,"train_clear":len(dev["train"]),
             "validation_views":len(dev["valid"]),"manifest_sha256":scan.digest(paths["manifest"],force=True),
@@ -470,4 +470,15 @@ def check_baseline_inputs(config:dict,code_root:Path,full_hash=True):
         raise
     except (KeyError,TypeError,IndexError,OSError,yaml.YAMLError) as error:
         raise ValueError("Invalid baseline input: "+str(error)) from error
+
+
+def check_baseline_assets(config:dict,code_root:Path,full_hash=True):
+    """Verify frozen B0/data/environment for a separately validated training recipe."""
+    try:
+        _require(type(full_hash) is bool,"full_hash must be a boolean")
+        return _check_baseline_inputs(config,code_root,full_hash,check_recipe=False)
+    except (FileNotFoundError,ValueError):
+        raise
+    except (KeyError,TypeError,IndexError,OSError,yaml.YAMLError) as error:
+        raise ValueError("Invalid baseline asset input: "+str(error)) from error
 

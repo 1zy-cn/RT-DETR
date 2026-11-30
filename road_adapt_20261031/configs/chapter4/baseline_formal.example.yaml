@@ -1,0 +1,47 @@
+# Copy to baseline_formal.local.yaml and set the machine-specific absolute paths.
+# This is the formal 300-epoch profile. The old baseline_local example is an 8-epoch development run.
+version: 1
+profile: baseline_formal_v1
+configuration: baseline
+initialization: b0
+python: /absolute/path/to/rtdetr/python
+data: /absolute/path/to/weather-online-v2-dev/dataset.yaml
+manifest: /absolute/path/to/weather-online-v2-dev/manifest.jsonl
+train_list: /absolute/path/to/weather-online-v2-dev/train_sources.txt
+weights: /absolute/path/to/approved-original-B0/weights/best.pt
+clear_reference: /absolute/path/to/measured-B0-reference.json
+test_root: /absolute/path/to/weather-online-v2-test-r1
+output: /absolute/path/to/a-new-formal300-seed0-run
+log: /absolute/path/to/logs/baseline-formal300-seed0.log
+lock_file: /absolute/path/to/logs/baseline-formal300.lock
+protocol_file: ../../docs/experiments/formal_baseline_v1_design_20261130.md
+epochs: 300
+batch: 8
+workers: 0
+device: '0'
+imgsz: 640
+seed: 0
+schedule_seed: 20261126
+lr: 0.00001
+lrf: 0.1
+warmup_updates: 64
+weight_decay: 0.0001
+gradient_clip: 0.1
+amp: true
+initial_amp_scale: 64.0
+val_batch: 4
+eval_every_epochs: 1
+stop_policy: fixed_epochs
+patience: 20  # diagnostic only; never terminates this formal profile
+min_epochs: 24
+min_delta: 0.0001
+clear_delta: 0.005
+min_weather_gain: 0.005  # engineering assessment only, not an early-stop threshold
+max_weather_drawdown: 0.005  # engineering assessment only, not an early-stop threshold
+max_batch_attempts: 8
+max_skip_ratio: 0.1
+checkpoint_interval_updates: 250
+save_period_epochs: 6
+session_wall_hours: null
+minimum_free_gpu_mb: 4600
+minimum_free_disk_gb: 40

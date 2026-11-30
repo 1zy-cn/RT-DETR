@@ -194,5 +194,7 @@ secrets.*
 /configs/chapter4/test_*.yaml
 /configs/chapter4/baseline_local.yaml
 /configs/chapter4/baseline_clear_reference.local.json
+/configs/chapter4/baseline_formal.local.yaml
+/configs/chapter4/baseline_formal.integration.local.yaml
 # Keep the original test source in version control
 !tests/

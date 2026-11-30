@@ -114,6 +114,21 @@ def test_configuration_good_even_if_current_gpu_memory_low(setup):
     assert not Path(c["output"]).exists() and not Path(c["log"]).exists()
     assert result["full_hash"] is True and result["test"]["model_metrics_evaluated"] is False
 
+
+def test_asset_check_allows_a_separately_validated_full_epoch_recipe(setup):
+    m,c,p,_,_=setup
+    c.update(profile='baseline_formal_v1',seed=0,epochs=72,updates=54000)
+    result=m.check_baseline_assets(c,p)
+    assert result['configured_ready'] is True and result['recipe_checked'] is False
+    with pytest.raises(ValueError):m.check_baseline_inputs(c,p)
+
+
+def test_asset_check_still_rejects_corrupted_training_labels(setup):
+    m,c,p,rows,_=setup
+    c.update(profile='baseline_formal_v1',epochs=72)
+    Path(rows[0]['source_label']).write_bytes(b'corrupt label bytes')
+    with pytest.raises(ValueError):m.check_baseline_assets(c,p)
+
 @pytest.mark.parametrize("key,value",[("seed",0),("batch",4),("updates",3000),("profile","legacy_hfc"),
     ("configuration","hfc"),("workers",2),("device","cpu"),("eval_updates",[6000])])
 def test_fixed_configuration_changes_are_rejected(setup,key,value):
