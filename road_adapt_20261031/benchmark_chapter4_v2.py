@@ -112,6 +112,9 @@ def measure(config, checkpoint, plan, device_id):
             and file_sha256(checkpoint)==file_digest,'Invalid or changed checkpoint EMA')
     del payload
     params = sum(parameter.numel() for parameter in model.parameters())
+    torch.backends.cuda.matmul.allow_tf32 = False
+    torch.backends.cudnn.allow_tf32 = False
+    torch.backends.cudnn.benchmark = False
     model = model.float().to(device).eval().requires_grad_(False).fuse(verbose=False)
 
     def read_image(row):
@@ -141,7 +144,7 @@ def measure(config, checkpoint, plan, device_id):
                 configuration=best['configuration'],seed=best['seed'],params=params,
                 mean_ms=sum(row['ms'] for row in measured)/len(measured),
                 gpu=torch.cuda.get_device_name(device),torch=torch.__version__,opencv=cv2.__version__,
-                cuda=torch.version.cuda,input_size=INPUT_SIZE,batch=1,precision='fp32',
+                cuda=torch.version.cuda,input_size=INPUT_SIZE,batch=1,precision='fp32',tf32=False,
                 input_scope='GPU input tensor through decoded filtered boxes on GPU',
                 warmup=plan['warmup'],measurements=measured,test_used=False)
 
