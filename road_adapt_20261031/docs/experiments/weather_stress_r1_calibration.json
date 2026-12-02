@@ -1,0 +1,22 @@
+{
+  "status": "accepted",
+  "source_split": "train",
+  "input_size": 640,
+  "renderer_sha256": "ee606fb44e3d82b8edf6e6ececec3ce8fd64abecd95fe6e9492ed44b84c99444",
+  "approved_conditions": ["fog", "rain", "lowlight"],
+  "accepted_use": "standalone held-out synthetic pressure evaluation only",
+  "selection_uses_stress": false,
+  "main_protocol_changes": false,
+  "review": {
+    "method": "qualitative AI review of training sources at 640 after rendering, unboxed rank-masked comparison then annotated audit",
+    "historical_pilot_sources_reviewed": 60,
+    "pilot_comparison_views": 420,
+    "independent_overlap_sources_reviewed": 35,
+    "supplemental_train_sources_reviewed": 6,
+    "human_review_completed": false,
+    "test_pixels_used_for_calibration": false,
+    "model_predictions_used": false,
+    "finding": "No systematic geometry loss or widespread opaque corruption observed. Some source targets are already visually ambiguous. In strong low light the dark-road manhole cover in review case 43 loses much of its visible outline. Borderline small or low-contrast cases remain a limitation of the inherited-label stress protocol.",
+    "limitation": "Selected target crops and AI review do not estimate the prevalence of invisible targets or establish human agreement. Group metrics describe detection against fixed inherited GT under this synthetic renderer."
+  }
+}

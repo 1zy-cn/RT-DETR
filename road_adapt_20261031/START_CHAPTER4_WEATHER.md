@@ -64,3 +64,29 @@ python train_chapter4.py --check-only
 `--smoke-updates 2`只在独立`_smoke`目录执行短步更新与保存/重载，0完整轮次，不产生正式epoch结果，不能写为论文精度。正式训练每轮6000来源、750次成功更新，并对固定4000验证视图评价；300轮总计225000次成功更新。20轮无提升只提示，正式预算不会因此早停；若出现数值错误会安全退出，不自动更改配方继续跑。
 
 最佳权重按合并天气验证mAP50:95选择，原图指标并列报告。测试集不参与选模。完整GT、数据来源、合成机制与道路独立性限制仍需在论文中说明。
+
+## 固定主测试、S3压力测试与计时
+
+S3为独立压力测试。它使用主测试的同1000个来源，每种退化1000个视图，采用已记录的r1强档。[校准记录](docs/experiments/weather_stress_r1_calibration.json)来自训练来源的640尺度定性复核。强低照有个别难辨目标，结果按固定继承标注解释。训练、选模和6000个轻中度视图的主AP沿用原协议。
+
+将`MAIN_TEST_ROOT`和`DEV_MANIFEST`设为当前机器生成的本机配置中`test_root`和`manifest`。`STRESS_ROOT`选择一个与训练数据、主测试无重叠的新目录。在新机器生成时记录NumPy和OpenCV版本。裸命令是只读预览，`--generate`才生成数据。
+
+```bash
+python weather_task_stress_assets.py --main-test-root "$MAIN_TEST_ROOT" --dev-manifest "$DEV_MANIFEST" --output "$STRESS_ROOT" --calibration-receipt docs/experiments/weather_stress_r1_calibration.json --generate
+```
+
+完成训练并锁定验证选定的配置以后，分别评价主测试各组。单个内部消融可仅传`--candidate`，基线单组仅传`--baseline`。S3仅为基线与最终配置启用。在正式运行前可省略`--evaluate`，预览只核对清单及权重路径。
+
+```bash
+python evaluate_chapter4_v2.py --test-root "$MAIN_TEST_ROOT" --stress-root "$STRESS_ROOT" --baseline "$BASELINE_BEST" --candidate "$FINAL_BEST" --output "$EVAL_OUT" --evaluate
+```
+
+`evaluation.json`的`results.*.main.degraded`为6000视图主结果，`main.clear/fog/rain/lowlight`为分条件结果，`s1/s2/s3`各自统计对应强度。评价过程中，每组模型每个视图只推理一次。
+
+RT-DETR v2计时加载验证选定的`best.pt` EMA，在验证视图上用640、单图、FP32预热50次、计时200次。计时从GPU已就绪的输入张量到处理后的检测框。省略`--benchmark`只查看固定计时样本数。参数量统计取融合前的七类学生网络。
+
+```bash
+python benchmark_chapter4_v2.py --config "$RUN_CONFIG" --checkpoint "$FORMAL_BEST" --output "$LATENCY_JSON" --benchmark
+```
+
+这些入口覆盖同章内部八组RT-DETR。外部代表模型仍需按各自框架完成数据与评价适配，并登记具体版本与初始化范围。
