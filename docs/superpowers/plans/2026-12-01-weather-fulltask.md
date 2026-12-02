@@ -69,7 +69,7 @@ Owner: root. Files: new `weather_task_training.py`; minimal backward-compatible 
 - [x] Run full CPU regression and actual positive-C GPU update/full4000-view FP32 validation; never run formal300.
 - [ ] Complete public baseline/HFC two-update GPU smoke with actual runtime reconstruction (waiting for user GPU availability).
 - [x] Generate seed0/1/2 P7 and24local configs,8aliases, launch commands and method/parameter changes.
-- [ ] Finalize readiness report and retain verified Git commit/push.
+- [x] Finalize readiness report with the pending GPU acceptance item and retain verified Git commit/push.
 - [x] Independently review, correct findings, verify stopped tasks/processes.
 
 ## Rulings
@@ -79,3 +79,4 @@ Owner: root. Files: new `weather_task_training.py`; minimal backward-compatible 
 - Keep C's direct feature target and predeclare warmup/ramp rather than silently adding a fourth architectural contribution; C's value still needs matched ablation.
 - Generated local configurations keep full periodic snapshots every25epochs; safe last every250updates/everyepoch and selected best remain unchanged.
 - Preflight path/existence caching is scoped to one inventory invocation; all34024actual asset SHA reads, bound digests, before/afterstat and fresh alias revalidation remain required. No cross-run cache bypass.
+- As of2026-12-02, complete CPU suite612passed/7CUDA-skips; post-performance focused tests35passed and protocol55passed/1file-symlink privilege skip (directory junction protection passed). Public read-only readiness passed all34024hashes. Positive-C GPU update/full4000FP32 validation passed. Public GPU baseline/HFC smoke awaits available GPU memory; do not report it as completed or start formal300 in this task.
