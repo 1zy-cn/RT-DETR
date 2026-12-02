@@ -196,5 +196,7 @@ secrets.*
 /configs/chapter4/baseline_clear_reference.local.json
 /configs/chapter4/baseline_formal.local.yaml
 /configs/chapter4/baseline_formal.integration.local.yaml
+/configs/chapter4/weather_task*.local.yaml
+/configs/chapter4/weather_task*.local.json
 # Keep the original test source in version control
 !tests/

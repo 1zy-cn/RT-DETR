@@ -1,0 +1,72 @@
+# Full weather-task v2: set machine paths and the pinned common ImageNet SHA256.
+# Default launch only checks. Formal training requires --train; smoke uses separate output.
+# ImageNet backbone only; P7 heads are new and seeded. B0 is a teacher only for C.
+version: 2
+profile: weather_task_v2
+initialization: r18vd_imagenet_backbone
+epochs: 300
+batch: 8
+workers: 0
+imgsz: 640
+schedule_seed: 20261126
+lr: 0.0001
+backbone_lr_scale: 0.1
+optimizer: AdamW
+lrf: 0.1
+warmup_updates: 3750
+weight_decay: 0.0001
+gradient_clip: 0.1
+amp: true
+initial_amp_scale: 64.0
+ema_decay: 0.9999
+ema_tau: 2000
+val_batch: 4
+eval_every_epochs: 1
+stop_policy: fixed_epochs
+selection_policy: pooled_weather_map50_95
+consistency_target: 0.1
+consistency_start_epoch: 10
+consistency_ramp_epochs: 10
+session_wall_hours: null
+seed: 0
+configuration: hf
+device: '0'
+common_init_sha256: REPLACE_WITH_PINNED_64_HEX_SHA256
+teacher_sha256: null
+geometry:
+  fliplr: 0.5
+  translate: 0.05
+  scale: 0.2
+  degrees: 0.0
+  shear: 0.0
+  perspective: 0.0
+  flipud: 0.0
+  hsv_h: 0.0
+  hsv_s: 0.0
+  hsv_v: 0.0
+  mosaic: 0.0
+  mixup: 0.0
+  copy_paste: 0.0
+max_batch_attempts: 8
+max_skip_ratio: 0.1
+checkpoint_interval_updates: 250
+save_period_epochs: 6
+minimum_free_gpu_mb: 4600
+minimum_free_disk_gb: 40
+patience: 20
+min_epochs: 1
+min_delta: 0.0001
+clear_delta: 0.005
+min_weather_gain: 0.005
+max_weather_drawdown: 0.005
+python: /absolute/path/to/rtdetr/python
+data: /absolute/path/to/prepared-weather-dev/dataset.yaml
+manifest: /absolute/path/to/prepared-weather-dev/manifest.jsonl
+train_list: /absolute/path/to/prepared-weather-dev/train_sources.txt
+common_init: /absolute/path/to/common_p7_seed0.pt
+teacher_checkpoint: null
+test_root: /absolute/path/to/held-out-weather-test
+output: /absolute/path/to/runs/weather-task-v2-hf-s0
+log: /absolute/path/to/runs/logs/weather-task-v2-hf-s0.log
+lock_file: /absolute/path/to/runs/locks/weather-task-v2.lock
+protocol_file: ../../docs/experiments/weather_task_v2_design_20261201.md

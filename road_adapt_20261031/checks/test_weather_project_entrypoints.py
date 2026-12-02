@@ -18,6 +18,25 @@ def runner():
     return module
 
 
+def legacy_evaluation_inputs(tmp_path, group):
+    """Own the v1 evaluation fixture, including its historical severe group.
+
+    Server-generated YAMLs and a user's Windows ResearchData tree are not test
+    dependencies. The r1 S1/S2 packet deliberately has no severe group.
+    """
+    from evaluate_weather_hfc import GROUPS
+    data_dir = tmp_path / 'legacy-configs'
+    data_dir.mkdir()
+    listing = tmp_path / 'test.txt'
+    listing.write_text('fixture.jpg\n' * GROUPS[group], encoding='utf8')
+    data = data_dir / ('test_' + group + '.yaml')
+    data.write_text(yaml.safe_dump(dict(path=str(tmp_path), test=str(listing), nc=7,
+        names={i: str(i) for i in range(7)})), encoding='utf8')
+    manifest = tmp_path / 'legacy-manifest.jsonl'
+    manifest.write_text('{}\n', encoding='utf8')
+    return ['--data-dir', str(data_dir), '--manifest', str(manifest)]
+
+
 def test_default_runner_uses_reviewed_project_dataset():
     args = runner().make_parser().parse_args([])
     assert args.data == ROOT/'configs/chapter4/dataset.yaml'
@@ -61,7 +80,8 @@ def test_evaluation_preview_targets_real_test_split_and_group(tmp_path):
     from evaluate_weather_hfc import make_parser, build_protocol
     weights = tmp_path/'best.pt'
     weights.write_text('fixture')
-    args = make_parser().parse_args(['--weights',str(weights),'--group','fog','--project',str(tmp_path/'runs')])
+    args = make_parser().parse_args(['--weights',str(weights),'--group','fog','--project',str(tmp_path/'runs'),
+                                    *legacy_evaluation_inputs(tmp_path, 'fog')])
     p = build_protocol(args)
     assert p['eval_args']['split'] == 'test'
     assert p['eval_args']['conf'] == 0.001
@@ -79,7 +99,7 @@ def test_evaluation_resolved_defaults_satisfy_paired_geometry_contract(tmp_path,
     weights = tmp_path/'best.pt'
     weights.write_text('fixture')
     args = make_parser().parse_args(['--weights', str(weights), '--group', group,
-                                    '--project', str(tmp_path/'runs')])
+                                    '--project', str(tmp_path/'runs'), *legacy_evaluation_inputs(tmp_path, group)])
     protocol = build_protocol(args)
     # The validator merges library defaults before constructing the paired dataset.
     # Previewing split/conf alone does not exercise this boundary.

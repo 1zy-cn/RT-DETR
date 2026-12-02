@@ -81,3 +81,4 @@ from .SCSARoad import SCSARoad, BasicBlock_SCSARoad, BlocksSCSARoad
 from .HSFPNRoad import GateStrengthMultiply
 from .RoadPaperModules import LMCSA, BlocksLMCSA, BSSGate
 from .WeatherHFC import HaarDownsample, HaarResidualBasicBlock, HaarResNetStage, WeatherFrequencySelection, WeatherFreqSelectConv
+from .Chapter4R18VD import R18VDConvNormLayer, R18VDBasicBlock, R18VDStage, R18VDHaarStage

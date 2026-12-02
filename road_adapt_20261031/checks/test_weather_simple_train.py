@@ -1,4 +1,9 @@
-"""Exercise the editable server entrypoint without training or dataset pixels."""
+"""Explicit legacy_hfc entrypoint coverage without training or dataset pixels.
+
+The actual baseline_finetune_v2 default and its refusal to mix treatments are
+covered in test_bounded_server_entry. These tests retain the earlier eight-group
+contract only after explicitly selecting its legacy profile.
+"""
 import builtins
 import importlib.util
 from pathlib import Path
@@ -11,7 +16,7 @@ import pytest
 ROOT = Path(__file__).resolve().parents[1]
 
 
-def load_entrypoint(monkeypatch):
+def load_entrypoint(monkeypatch, *, legacy=True):
     """Importing the entrypoint must not load training code or inspect storage."""
     original_import = builtins.__import__
     deferred = {"chapter4_server", "train_weather_hfc", "torch", "ultralytics", "yaml"}
@@ -30,6 +35,9 @@ def load_entrypoint(monkeypatch):
         for method in ("open", "read_text", "read_bytes", "exists", "is_file", "mkdir"):
             guard.setattr(Path, method, no_storage)
         spec.loader.exec_module(module)
+    assert module.TRAINING_PROFILE == 'baseline_finetune_v2'
+    if legacy:
+        module.TRAINING_PROFILE = 'legacy_hfc'
     return module
 
 
@@ -59,10 +67,10 @@ def options(argv):
 
 
 def test_import_is_inert(monkeypatch):
-    load_entrypoint(monkeypatch)
+    load_entrypoint(monkeypatch, legacy=False)
 
 
-def test_plain_python_routes_formal_baseline_after_preparation(monkeypatch, tmp_path):
+def test_explicit_legacy_routes_baseline_after_preparation(monkeypatch, tmp_path):
     module = load_entrypoint(monkeypatch)
     events, dataset = install_dependencies(monkeypatch, tmp_path)
     monkeypatch.setattr(module, "PROJECT", tmp_path / "formal-runs")
@@ -81,7 +89,7 @@ def test_plain_python_routes_formal_baseline_after_preparation(monkeypatch, tmp_
         "--weights": str(Path("/root/autodl-tmp/SVRDD-baseline/weights/best.pt")),
         "--seed": "0", "--batch": "8", "--workers": "0", "--device": "0",
         "--epochs": "300", "--imgsz": "640", "--project": str(tmp_path / "formal-runs"),
-        "--name": "baseline_seed0_b8_amp",
+        "--name": "baseline_legacy_hfc_seed0_b8_amp",
     }
     assert argv.count("--amp") == 1
     assert argv.count("--train") == 1
@@ -100,7 +108,7 @@ def test_every_ablation_uses_original_initialization(monkeypatch, tmp_path, conf
     parsed = options(argv)
     assert parsed["--configuration"] == configuration
     assert parsed["--weights"] == str(original)
-    assert parsed["--name"] == f"{configuration}_seed0_b8_amp"
+    assert parsed["--name"] == f"{configuration}_legacy_hfc_seed0_b8_amp"
     # C derives its fixed teacher from these same weights in train_weather_hfc.
     assert "--teacher" not in argv
 
@@ -123,7 +131,7 @@ def test_editable_paths_and_settings_reach_the_weather_runner(monkeypatch, tmp_p
     events, _ = install_dependencies(monkeypatch, tmp_path)
     values = dict(DATA_ROOT=tmp_path / "weather elsewhere", ORIGINAL_WEIGHTS=tmp_path / "clear.pt",
                   PROJECT=tmp_path / "results", SEED=2, BATCH=2, AMP=False, WORKERS=4,
-                  DEVICE="1", EPOCHS=120, IMGSZ=768)
+                  DEVICE="1", LEGACY_EPOCHS=120, IMGSZ=768)
     for key, value in values.items():
         monkeypatch.setattr(module, key, value)
     module.main(["--check"])
@@ -136,7 +144,7 @@ def test_editable_paths_and_settings_reach_the_weather_runner(monkeypatch, tmp_p
     assert parsed["--project"] == str(values["PROJECT"])
     assert {key: parsed[key] for key in ("--seed", "--batch", "--workers", "--device", "--epochs", "--imgsz", "--name")} == {
         "--seed": "2", "--batch": "2", "--workers": "4", "--device": "1",
-        "--epochs": "120", "--imgsz": "768", "--name": "baseline_seed2_b2_fp32",
+        "--epochs": "120", "--imgsz": "768", "--name": "baseline_legacy_hfc_seed2_b2_fp32",
     }
     assert "--amp" not in argv
 
@@ -146,6 +154,10 @@ def test_resume_keeps_original_record_and_skips_regeneration(monkeypatch, tmp_pa
     module = load_entrypoint(monkeypatch)
     events, _ = install_dependencies(monkeypatch, tmp_path)
     checkpoint = tmp_path / "existing" / "last.pt"
+    run = checkpoint.parent.parent
+    run.mkdir(parents=True, exist_ok=True)
+    # A pre-v2 record has no training_profile field, so it dispatches legacy.
+    (run / 'weather_protocol.json').write_text('{"protocol": {}}', encoding='utf8')
     monkeypatch.setattr(module, "RESUME_CHECKPOINT", checkpoint)
     # These edits must never override the resumed protocol.
     monkeypatch.setattr(module, "CONFIGURATION", "hfc")

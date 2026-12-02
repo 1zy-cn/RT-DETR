@@ -1,3 +1,7 @@
+> **第四章当前实验入口：** 请先阅读 [START_CHAPTER4_WEATHER.md](START_CHAPTER4_WEATHER.md)。
+> 新主线为 `weather_task_v2`，使用 `train_chapter4.py`；默认只检查，正式300轮须明确加 `--train`。
+> 下方为框架原说明；旧 `train.py` / `train_formal.py` 保留历史实验功能，不作为本轮天气主消融入口。
+
 <div align="center">
   <p>
     <a href="https://yolovision.ultralytics.com/" target="_blank">
